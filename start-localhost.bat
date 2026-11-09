@@ -9,6 +9,6 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo Starting Secure Banking Network at http://localhost:8080
+echo Starting BankShield AI - Secure Banking Network & IDS at http://localhost:8081
 java -cp src WebServer
 pause

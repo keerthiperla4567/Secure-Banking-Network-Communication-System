@@ -29,13 +29,16 @@ public class WebServer {
         server.createContext("/api/health", WebServer::health);
         server.createContext("/api/transaction", WebServer::transaction);
         server.createContext("/api/network-test", WebServer::networkTest);
+        server.createContext("/api/security/summary", WebServer::securitySummary);
+        server.createContext("/api/security/events", WebServer::securityEvents);
+        server.createContext("/api/security/simulate", WebServer::securitySimulate);
 
         server.setExecutor(null);
         server.start();
 
-        System.out.println("==========================================");
-        System.out.println(" SECURE BANKING NETWORK - WEB SERVER");
-        System.out.println("==========================================");
+        System.out.println("=================================================");
+        System.out.println(" BANKSHIELD AI - SECURE BANKING NETWORK & IDS");
+        System.out.println("=================================================");
         System.out.println("Server running at: http://localhost:" + PORT);
         System.out.println("Press Ctrl+C to stop.");
     }
@@ -506,11 +509,116 @@ public class WebServer {
 
         json.append("]}");
 
+        SecurityMonitor.getInstance().processEvent(
+                new SecurityMonitor.SecurityEvent(
+                        SecurityMonitor.getInstance().nextEventId(),
+                        System.currentTimeMillis(),
+                        branch,
+                        "CENTRAL_SERVER",
+                        PORT,
+                        "TRANSACTION",
+                        "Encrypted " + type + " transaction " + txId + " processed for account " + account + " (INR " + String.format(Locale.US, "%.2f", amount) + ")"
+                )
+        );
+
         sendJson(
                 ex,
                 200,
                 json.toString()
         );
+    }
+
+    private static void securitySummary(HttpExchange ex) throws IOException {
+        if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
+            methodNotAllowed(ex);
+            return;
+        }
+
+        sendJson(
+                ex,
+                200,
+                SecurityMonitor.getInstance().getSummaryJson()
+        );
+    }
+
+    private static void securityEvents(HttpExchange ex) throws IOException {
+        if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
+            methodNotAllowed(ex);
+            return;
+        }
+
+        int limit = 100;
+        String query = ex.getRequestURI().getQuery();
+        if (query != null) {
+            for (String pair : query.split("&")) {
+                String[] kv = pair.split("=", 2);
+                if (kv.length == 2 && "limit".equalsIgnoreCase(URLDecoder.decode(kv[0], StandardCharsets.UTF_8))) {
+                    try {
+                        limit = Integer.parseInt(URLDecoder.decode(kv[1], StandardCharsets.UTF_8));
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        sendJson(
+                ex,
+                200,
+                SecurityMonitor.getInstance().getEventsJson(limit)
+        );
+    }
+
+    private static void securitySimulate(HttpExchange ex) throws IOException {
+        if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
+            methodNotAllowed(ex);
+            return;
+        }
+
+        String scenario = null;
+        String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).trim();
+
+        if (body.startsWith("{") && body.endsWith("}")) {
+            scenario = extractJsonField(body, "scenario");
+        } else if (!body.isEmpty()) {
+            Map<String, String> p = parseFormPairs(body);
+            scenario = p.get("scenario");
+        }
+
+        if ((scenario == null || scenario.isBlank()) && ex.getRequestURI().getQuery() != null) {
+            Map<String, String> p = parseFormPairs(ex.getRequestURI().getQuery());
+            scenario = p.get("scenario");
+        }
+
+        if (scenario == null || scenario.isBlank()) {
+            sendJson(
+                    ex,
+                    400,
+                    "{\"error\":\"Missing or empty scenario parameter. Valid scenarios: BRUTE_FORCE, PORT_SCAN, TRAFFIC_FLOOD, NORMAL\"}"
+            );
+            return;
+        }
+
+        try {
+            SecurityMonitor.SimulationResult result =
+                    SecurityMonitor.getInstance().runSimulation(scenario);
+
+            sendJson(
+                    ex,
+                    200,
+                    SecurityMonitor.getInstance().getSimulationJson(result)
+            );
+        } catch (IllegalArgumentException e) {
+            sendJson(
+                    ex,
+                    400,
+                    "{\"error\":\"" + json(e.getMessage()) + "\"}"
+            );
+        } catch (Exception e) {
+            sendJson(
+                    ex,
+                    500,
+                    "{\"error\":\"Simulation error: " + json(e.getMessage()) + "\"}"
+            );
+        }
     }
 
     private static void networkTest(HttpExchange ex)
@@ -1080,5 +1188,32 @@ public class WebServer {
         }
 
         return "application/octet-stream";
+    }
+
+    private static Map<String, String> parseFormPairs(String queryString) {
+        Map<String, String> m = new HashMap<>();
+        if (queryString == null || queryString.isEmpty()) return m;
+        for (String pair : queryString.split("&")) {
+            if (pair.isEmpty()) continue;
+            String[] kv = pair.split("=", 2);
+            String k = URLDecoder.decode(kv[0], StandardCharsets.UTF_8);
+            String v = kv.length > 1 ? URLDecoder.decode(kv[1], StandardCharsets.UTF_8) : "";
+            m.put(k, v);
+        }
+        return m;
+    }
+
+    private static String extractJsonField(String jsonStr, String field) {
+        if (jsonStr == null) return null;
+        String key = "\"" + field + "\"";
+        int idx = jsonStr.indexOf(key);
+        if (idx == -1) return null;
+        int colon = jsonStr.indexOf(":", idx + key.length());
+        if (colon == -1) return null;
+        int startQuote = jsonStr.indexOf("\"", colon + 1);
+        if (startQuote == -1) return null;
+        int endQuote = jsonStr.indexOf("\"", startQuote + 1);
+        if (endQuote == -1) return null;
+        return jsonStr.substring(startQuote + 1, endQuote).trim();
     }
 }

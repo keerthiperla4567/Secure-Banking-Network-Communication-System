@@ -1,11 +1,11 @@
-SECURE BANKING NETWORK SYSTEM - LOCALHOST WEB VERSION
+BANKSHIELD AI - SECURE BANKING NETWORK & IDS (LOCALHOST WEB VERSION)
 
 Folder layout:
 cnip/
-  src/   -> your Java classes + WebServer.java
+  src/   -> Java classes + WebServer.java + SecurityMonitor.java
   web/   -> index.html, style.css, app.js
 
-PowerShell commands (run from the cnip folder):
+PowerShell commands (run from the bank folder):
 
 1) Compile all Java source files:
    javac -encoding UTF-8 -d src src\*.java
@@ -14,7 +14,7 @@ PowerShell commands (run from the cnip folder):
    java -cp src WebServer
 
 3) Open in Chrome:
-   http://localhost:8080
+   http://localhost:8081
 
 4) Stop server:
    Ctrl+C
